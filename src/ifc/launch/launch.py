@@ -16,6 +16,12 @@ def generate_launch_description():
             output='screen',
         ),
         Node(
+            package='camera_estimator',
+            executable='camera_estimator',
+            parameters=[params_file],
+            output='screen',
+        ),
+        Node(
             package='delay_estimator',
             executable='delay_estimator',
             parameters=[params_file],

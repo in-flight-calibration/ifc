@@ -10,6 +10,7 @@
     <buildtool_depend>ament_cmake</buildtool_depend>
 
     <exec_depend>calibration_manager</exec_depend>
+    <exec_depend>camera_estimator</exec_depend>
     <exec_depend>delay_estimator</exec_depend>
     <exec_depend>feature_tracker</exec_depend>
     <exec_depend>horizon_detection</exec_depend>

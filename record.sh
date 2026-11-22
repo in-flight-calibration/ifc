@@ -27,4 +27,5 @@ source "$SCRIPT_DIR/install/setup.bash"
 ros2 bag record \
   -o "$OUTPUT" \
   --topics \
-  /stream_telemetry/stream_telemetry
+  /stream_telemetry/stream_telemetry \
+  /terrain_model/terrain

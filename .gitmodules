@@ -28,3 +28,6 @@
 [submodule "src/terrain_model"]
 	path = src/terrain_model
 	url = git@github.com:in-flight-calibration/terrain_model.git
+[submodule "src/camera_estimator"]
+	path = src/camera_estimator
+	url = git@github.com:in-flight-calibration/camera_estimator.git

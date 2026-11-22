@@ -50,8 +50,12 @@ flowchart TB
     orientation(["Camera estimator"])
     stream([Stream telemetry]):::telemetry
 
-    orientation -->|camera_orientation<br/>camera_intrinsics| manager
+    terrain([Terrain model])
+
+    orientation -.->|camera_info| manager
     stream -->|stream_telemetry| orientation
+    stream -->|stream_telemetry| terrain
+    terrain -->|terrain| orientation
 ```
 
 ## 3. Distortion
