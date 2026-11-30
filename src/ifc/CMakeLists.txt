@@ -7,4 +7,9 @@ install(DIRECTORY launch
     DESTINATION share/${PROJECT_NAME}
 )
 
+install(PROGRAMS scripts/calibration_panel.py
+    DESTINATION lib/${PROJECT_NAME}
+    RENAME calibration_panel
+)
+
 ament_package()

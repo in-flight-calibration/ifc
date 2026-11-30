@@ -5,7 +5,7 @@
     <version>0.0.0</version>
     <description>In-flight calibration launch files.</description>
     <maintainer email="wggajda@gmail.com">Wojciech Gajda</maintainer>
-    <license>TODO</license>
+    <license>Apache-2.0</license>
 
     <buildtool_depend>ament_cmake</buildtool_depend>
 
@@ -14,8 +14,11 @@
     <exec_depend>delay_estimator</exec_depend>
     <exec_depend>feature_tracker</exec_depend>
     <exec_depend>horizon_detection</exec_depend>
+    <exec_depend>ifc_msgs</exec_depend>
     <exec_depend>launch</exec_depend>
     <exec_depend>launch_ros</exec_depend>
+    <exec_depend>python3-pyqt5</exec_depend>
+    <exec_depend>rclpy</exec_depend>
     <exec_depend>stream_telemetry</exec_depend>
     <exec_depend>telemetry_synchronizer</exec_depend>
     <exec_depend>terrain_model</exec_depend>

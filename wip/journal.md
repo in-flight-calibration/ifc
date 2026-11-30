@@ -112,3 +112,30 @@ One-parameter Fitzgibbon division model on `d = (x − c)/f`: `u = d/(1 + λ‖d
 - Freeing λ costs ≈ 0.2° pitch and 2 px cy on 1.0 (λ correlates with pitch/cy because features lie only below the horizon).
 - The first feature batch on 1.1 already has λ sd 0.003 < `valid_sd.distortion` 0.01.
 
+
+## Stage state machine, per-frame errors on records/1.2 (2026-11-30)
+
+`Calibration` became a state machine (horizon until a step is shorter than `horizon.convergence` sds, fitting only roll, pitch, fx, fy; then features), the solver a generic `solve<N>` with the prior as a `Fit`, one thread. Ground truth 1.2: FOV 62°, roll/pitch/yaw +2/−6/−1°, c = (0.0063, −0.0083), fy/fx 1.7778, λ −0.1825.
+
+- **Robust sd × `sd_inflation` 3, one error per match (old):** first feature batch already VALID; steady pitch −5.45 ± 0.07°, cy −0.04 ± 0.003 (≈ 10 sd off). ~60k matches per batch counted as independent, but the matches of a frame share its telemetry and terrain error, so the sd was ≈ √(matches per frame) too small. 1.3 s per batch single-threaded (0.6 s multi-threaded).
+- **sd collapse to 0.00 on some batches:** an artefact of two bag playbacks publishing at once (batches every 2 s instead of 4 s), not of the estimator.
+- **Horizon as prior:** it holds yaw, c and λ fixed and the skyline biases it, yet its sd was tight (synthetic: roll 12 sd off), so the feature stage started from a confident wrong prior. Now the horizon only gives the starting model; the feature stage starts with the initial sd.
+- **One error per frame, fixed sd, Huber per frame:** stacked reprojection errors × 1/(`feature.sd`·√n). `horizon.sd` 0.02 never converged (46 horizon batches, FOV 73–75°); 0.1 converges after 2 batches. With `feature.sd` 0.002 after 140 s: FOV 62.06°, roll/pitch/yaw +2.00 ± 0.10 / −5.74 ± 0.35 / −0.99 ± 0.23°, c (0.0046 ± 0.007, −0.024 ± 0.017), fy/fx 1.7760, λ −0.1837 ± 0.005 — every error < 1 sd. First feature batch INVALID (pitch sd 0.93°); not VALID after 140 s (pitch sd 0.35° > 0.3°, cy sd 0.017 > 0.01: pitch and cy are nearly one direction). 0.9 s per batch (120 residual blocks instead of 60k).
+- **Passes:** after the first feature batch passes 2–3 stopped after one iteration with an unchanged cost; now at most 2 passes, stopping when a pass moves less than `feature.convergence` sds.
+- **Full-flight sd curve pending:** ifc_msgs 641d009 moved `Features.frozen` before `f`, but records/1.2/pipeline_final has it after `affine`; since ifc_msgs was rebuilt it decodes as garbage (no complete frames, stalled playback). Needs re-recording.
+
+## sd curve and `valid_sd` on the re-recorded records/1.2 (2026-11-30)
+
+`../simulator/records/1.2` played once through `ifc.sh`, ifc topics recorded in `records/1.2/pipeline_20261130` (replaces `pipeline_final`, which predates the `Features.frozen` field order). First feature batch at 70 s, last `CameraInfo` at 340 s (none in the final descent, not investigated).
+
+| t | roll / pitch / yaw sd (°) | FOV sd (°) | fx / fy sd | cx / cy sd | λ sd |
+|---|---|---|---|---|---|
+| 70 s | 0.46 / 0.93 / 1.34 | 0.54 | 0.018 / 0.026 | 0.038 / 0.047 | 0.029 |
+| 93 s | 0.12 / 0.61 / 0.46 | 0.20 | 0.006 / 0.008 | 0.014 / 0.031 | 0.010 |
+| 157 s | 0.10 / 0.40 / 0.26 | 0.11 | 0.004 / 0.005 | 0.008 / 0.020 | 0.006 |
+| 254 s | 0.10 / 0.31 / 0.20 | 0.08 | 0.003 / 0.004 | 0.006 / 0.015 | 0.004 |
+| 340 s | 0.13 / 0.30 / 0.22 | 0.07 | 0.002 / 0.003 | 0.006 / 0.014 | 0.004 |
+
+- Final error vs ground truth: FOV +0.07°, roll −0.01°, pitch +0.19°, yaw +0.11°, c (+0.0023, −0.013), fy/fx 1.7761 (1.7778), λ −0.0007 — all ≤ 1 sd.
+- The sds level off from ~260 s (process noise balances the data); roll sd rises again 0.10 → 0.14° after 265 s.
+- `valid_sd` rotation 0.4°, focal 0.005, principal point 0.015, λ 0.005 would be valid from 254 s (cy last); 0.5° / 0.01 / 0.025 / 0.01 (chosen) from 117 s, 47 s of features, with errors FOV +0.02°, pitch +0.15°, cy −0.012 at that moment; 0.6° / 0.008 / 0.03 / 0.01 from 97 s; the old 0.3° / 0.01 never.

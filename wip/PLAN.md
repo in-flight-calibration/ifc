@@ -25,8 +25,8 @@ v1.0 estimates delay and publishes synchronized `StreamTelemetry`. Next: estimat
 ## Decisions
 
 - **Depth:** per-match ray-cast on the `terrain_model` grid; no processing until a `Terrain` is received.
-- **Initial guess:** from the configuration (`camera_estimator.initial.*`, default HFOV 60°, square pixels, cx = cy = 0, `R_m = I`) with a large sd, then `horizon_batches` horizon batches.
-- **Estimator:** batches of all complete frames since the previous batch (≥ `batch_size`), each solved with Ceres with the current estimate as an 8-D prior residual (information fusion, full covariance), a few re-linearized passes per batch; process noise on the covariance. No particle filter (degenerates on static 7D parameters, costly ray-casts per particle).
+- **Initial guess:** from the configuration (`camera_estimator.initial.*`, default FOV 60°, square pixels, cx = cy = 0, `R_m = I`) with a large sd, then horizon batches fitting only roll, pitch, fx and fy (yaw, principal point, λ fixed) until a step is shorter than `horizon.convergence` sds.
+- **Estimator:** batches of all complete frames since the previous batch (≥ `batch_size`), each solved with a Levenberg–Marquardt in Eigen (numeric Jacobians, Huber) with the current estimate as an 8-D prior residual (information fusion, full covariance), a few re-linearized passes per batch; process noise on the covariance. No particle filter (degenerates on static 7D parameters, costly ray-casts per particle).
 - **Frame selection:** every complete frame and every inlier; no reservoir or bucketing.
 - **Fast rotation:** no rotation-rate gate; Huber alone (validated on 1.1).
 - **Intrinsics:** fx, fy, cx, cy free plus the division-model distortion λ (3 + 5 parameters); λ is observed only by feature batches.
@@ -38,14 +38,14 @@ v1.0 estimates delay and publishes synchronized `StreamTelemetry`. Next: estimat
 `src/camera_estimator` (submodule `in-flight-calibration/camera_estimator`) publishes `ifc_msgs/CameraInfo` (with `stage`); details in `.github/copilot-instructions.md`.
 
 - `CameraInfo` carries per-parameter sds (diagonal of the fused covariance) instead of the 8×8 covariance.
-- `valid` = every sd below `valid_sd.*`.
-- CTest `camera_estimator_estimation`: synthetic sloped terrain with a hill, 900 frames in batches of 100 (3 horizon with 0.5°/0.005 noise, then features with 1 px noise), recovers HFOV/mount within 0.2° and the principal point within 0.005 from the configuration start.
+- Validity is decided in `calibration_manager` (`calibration_manager.camera.valid_sd.*`, every sd below its threshold).
+- CTest `camera_estimator_estimation`: synthetic sloped terrain with a hill, 900 frames in batches of 100 (3 horizon with 0.5°/0.005 noise, then features with 1 px noise), recovers FOV/rotation within 0.2° and the principal point within 0.005 from the configuration start.
+- records/1.2 through ROS with the Eigen Levenberg–Marquardt (ground truth FOV 62°, roll/pitch/yaw +2/−6/−1°, c = (0.0063, −0.0083), fy/fx 1.7778, λ −0.1825): after ~10 feature batches FOV 62.00°, +2.01/−5.77/−0.98°, c = (0.004, −0.025), fy/fx 1.776, λ −0.185; ~0.8 s per batch of ~55k residuals. Pitch (0.23°) and cy (0.017) stay biased together, several formal sd.
+- records/1.2 precision study (offline harness over the recorded pipeline output; metric = per-pixel ray disagreement with the ground-truth camera, 1280×720): pitch and cy (yaw and cx) are nearly unobservable separately (a pitch change and a principal-point shift move the image almost identically), so their individual errors (+0.3°, −6 px) mostly cancel. Two image-timing defects caused the systematic error: 112 frozen frames while flying (picture repeated under a new stamp, median inlier displacement exactly 0) and 0.84 ms rms stamp jitter of the exactly 30 Hz render clock. Fixed upstream (`feature_tracker` publishes `Features.frozen`, skipped by `delay_estimator` and `camera_estimator`; `stream_telemetry` adds `StreamInfo.regularized_timestamp` from an alpha-beta filter of the frame clock, used by `telemetry_synchronizer`): full flight 7.8 px mean / 11.9 px max → 2.3 px / 3.6 px (0.17°), FOV −0.05°, λ within 0.002, result insensitive to ±4 ms delay. Ruled out: EKF attitude (no bias), optimizer (global solve lands on the same point), terrain height (±6 m), near features. Remaining: +0.04 px vertical flow residual at the true model during cruise, FOV drift in the final climb/descent.
 - records/1.1 through ROS (bag replay, batches of ~120 frames every ~4 s, 0.6 s per feature batch): horizon batches give roll ±0.1°, pitch biased by ~2.5° (skyline), HFOV 55–60°; after ~10 feature batches HFOV 65.0°, roll/pitch/yaw +1.95/−5.00/−0.88°, c within 2 px, sd ~0.04°.
 
 ## Remaining
 
-- The first feature batch after the horizon stage is overconfident (pitch −3.6° ± 0.13° on 1.1, valid too early); revisit validity (e.g. sd hysteresis or a minimum number of feature batches).
-- `calibration_manager` `CameraSubmanager`: takes the latest valid `CameraInfo`; validity by sd hysteresis like delay.
 - Refactor `CalibrationResults` into a facade like `StreamTelemetry`: `header`, `ifc_msgs/Delay delay`, `ifc_msgs/CameraInfo camera_info` (replaces the status enums and the wrong fx/fy comments); update `DelaySubmanager` and `telemetry_synchronizer`.
 - Validate on records/1.0 through ROS (old `StreamTelemetry` schema; needs re-recording or conversion).
 - Delete `PLAN.md` once done.

@@ -2,6 +2,8 @@
 /install/
 /log/
 /.vscode/
+__pycache__/
+*.pyc
 
 records/*
 

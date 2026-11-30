@@ -7,6 +7,12 @@
       vehicle_local_position: /fmu/out/vehicle_local_position
 
     calibration_manager:
+      camera:
+        valid_sd:
+          distortion: 0.01
+          focal_length: 0.01
+          principal_point: 0.025
+          rotation_deg: 0.5
       debug: true
       delay:
         innov_gate_sd: 5.0
@@ -24,26 +30,29 @@
     camera_estimator:
       batch_size: 100
       debug: false
-      horizon_batches: 3
+      feature:
+        convergence: 1.0
+        max_range_m: 3000.0
+        passes: 2
+        sd: 0.002
+      horizon:
+        convergence: 1.0
+        sd: 0.1
       huber_k: 2.0
       initial:
         distortion_sd: 0.1
         focal_length_sd: 0.5
-        hfov_deg: 60.0
+        fov_deg: 60.0
         principal_point_sd: 0.05
         roll_pitch_yaw_deg: [0.0, 0.0, 0.0]
         rotation_sd_deg: 10.0
-      max_range_m: 3000.0
-      passes: 3
-      process_noise: 1.0e-7
-      sd_inflation: 3.0
+      process_noise:
+        distortion: 1.0e-04
+        focal_length: 3.0e-05
+        principal_point: 3.0e-04
+        rotation_deg: 0.018
       topic: /camera_estimator/camera_info
       update_ms: 1000
-      valid_sd:
-        distortion: 0.01
-        focal_length: 0.01
-        principal_point: 0.01
-        rotation_deg: 0.3
 
     delay_estimator:
       attitude_buffer_size: 4000
@@ -80,6 +89,7 @@
         min_spread: 0.01
         ransac_threshold: 0.005
       debug_view: false
+      frozen_displacement: 5.0e-05
       horizon_margin_px: 30.0
       orb:
         ransac_confidence: 0.999
@@ -126,6 +136,8 @@
 
     stream_telemetry:
       buffer_size: 3
+      regularization_gain: 0.01
+      regularization_reset: 0.3
       stream_info_topic: /stream_telemetry/stream_info
       topic: /stream_telemetry/stream_telemetry
 

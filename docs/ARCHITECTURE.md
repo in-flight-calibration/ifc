@@ -3,10 +3,9 @@
 In-flight calibration of the camera from the camera stream and autopilot telemetry only. Initial estimates become available in dependency order:
 
 1. delay between camera stream in respect to autopilot telemetry,
-2. camera orientation and intrinsics
-3. lens distortion.
+2. camera orientation, intrinsics and lens distortion, estimated jointly.
 
-Calibration is continuous and iterative: accepted estimates are updated throughout flight, including delay when stream latency changes. Distortion estimation is a fine-tuning stage for modest lens distortion; large-distortion camera models are outside the primary scope.
+Calibration is continuous and iterative: accepted estimates are updated throughout flight, including delay when stream latency changes. Lens distortion is a one-parameter division model for modest distortion; large-distortion camera models are outside the primary scope.
 
 Node and topic graph: [DIAGRAM.md](DIAGRAM.md).
 
@@ -29,12 +28,10 @@ Inputs (not nodes of the system):
 | `Features` | `ifc_msgs` | Inlier matches (`Match`: 256-bit persistent id, normalized coordinates x1 y1 x2 y2, quality) between two subsequent frames, the fundamental matrix `F` (3×3, normalized coordinates; NaN when not reliably fitted, then matches are unfiltered) and both frame times. |
 | `Delay` | `ifc_msgs` | Delay and its standard deviation [ns, `float64`, NaN when invalid], with a `status` (`ifc_msgs/Status`: `INVALID=0`, `VALID=1`); header stamp is the publication time. |
 | `AutopilotTelemetry` | `ifc_msgs` | Body attitude and vehicle reference-point local position with its NED origin (`ref_lat`, `ref_lon`, `ref_alt`) and global position evaluated for a source frame using the current accepted delay; includes frame time, target autopilot time, calibration revision and per-component validity/extrapolation status. |
-| `StreamInfo` | `ifc_msgs` | Per frame, without the image: `header` (publication time), `image_timestamp` (source frame time), `uint32[2] size` (width, height [px]) and `bool reset` (true on the first frame after the source time went backwards). |
+| `StreamInfo` | `ifc_msgs` | Per frame, without the image: `header` (publication time), `image_timestamp` (source frame time, matching key), `regularized_timestamp` (source frame time fitted to the periodic frame clock, used for telemetry interpolation), `uint32[2] size` (width, height [px]) and `bool reset` (true on the first frame after the source time went backwards). |
 | `StreamTelemetry` | `ifc_msgs` | Per frame: its `StreamInfo` (frame time, size, reset), interpolated attitude, local and global position, horizon and feature matches. |
-| `CameraOrientation` | `ifc_msgs` | Rotation body → camera (quaternion) and its covariance. |
-| `CameraIntrinsics` | `ifc_msgs` | Focal lengths fx, fy, principal point cx, cy [px], image size and their covariance. |
+| `CameraInfo` | `ifc_msgs` | Rotation body → camera (quaternion), focal length and principal point (normalized), division-model distortion λ, each with its standard deviation, plus estimation stage and status. |
 | `Terrain` | `ifc_msgs` | Terrain grid in the local NED frame: NED origin (`ref_lat`, `ref_lon`, `ref_alt`), north (`x`) and east (`y`) axes as `start:step:stop` and NED down `z` [m], NaN without data. |
-| `Distortion` | `ifc_msgs` | Distortion model and coefficients with their standard deviations. |
 | `CalibrationResults` | `ifc_msgs` | Current delay, camera orientation, intrinsics and distortion, each with its uncertainty and status (not estimated, estimating, accepted), plus calibration revision and validity time. Acceptance permits use, not permanent freezing. |
 
 
@@ -48,9 +45,8 @@ Inputs (not nodes of the system):
 | `telemetry_synchronizer` | Buffers autopilot telemetry and interpolates attitude, local and global position at each frame's target autopilot time using the current accepted delay from `CalibrationResults`. Publishes `AutopilotTelemetry`; it is the only place where accepted delay is applied to downstream data. |
 | `stream_telemetry` | Has two roles per frame. **1. Stream info**: as soon as the frame arrives, publishes `StreamInfo` (frame time, size, reset). **2. Stream telemetry**: once all data of the frame have arrived, bundles that `StreamInfo` with the already interpolated `AutopilotTelemetry`, horizon and feature matches into one `StreamTelemetry` used by later stages. Does not apply delay or interpolate telemetry again. |
 | `camera_estimator` | Jointly estimates the camera orientation relative to the UAV body and the intrinsics (focal length, i.e. FOV, principal point and one-parameter division-model distortion) from all frames since the last reset. Each inlier of frame 1 is ray-cast on the terrain and reprojected into frame 2 with the synchronized poses; a robust (Huber) batch least squares fits rotation and intrinsics. Publishes `CameraInfo`. |
-| `terrain_model` | Builds a local terrain grid in the NED frame around the vehicle from its local position, the NED origin and offline DTM files. Gives `structure_from_motion` the ground geometry, so ground points can be located without long feature tracks. |
-| `structure_from_motion` | Tracks ground points over many frames, using poses from `StreamTelemetry`, current calibration and terrain as uncertain constraints. Estimates modest lens distortion and small corrections of orientation and intrinsics in one bundle adjustment without attributing every reprojection residual to the lens. |
-| `calibration_manager` | Governs continuous, iterative calibration. Bootstraps delay, then orientation and intrinsics, then distortion; subsequently updates all stages as data permit. Checks observability, uncertainty and independent validation before publishing revised accepted values in `CalibrationResults`. |
+| `terrain_model` | Builds a local terrain grid in the NED frame around the vehicle from its local position, the NED origin and offline DTM files. Gives `camera_estimator` the ground geometry, so feature depths come from a ray-cast instead of long feature tracks. |
+| `calibration_manager` | Governs continuous, iterative calibration. Bootstraps delay, then orientation, intrinsics and distortion; subsequently updates all stages as data permit. Checks observability, uncertainty and independent validation before publishing revised accepted values in `CalibrationResults`. |
 
 ## Node details
 
@@ -130,10 +126,10 @@ The package has two roles for every frame, in this order. Each role is its own n
 
 - Jointly estimates the rotation of the camera FRD frame in the body FRD frame and the intrinsics (focal length per axis, i.e. FOV, principal point and the division-model distortion λ, `undistorted = (u, v) / (1 + λ(u² + v²))` on `(u, v) = ((x, y) − c)/f`, invertible in closed form); they are coupled and are fitted together.
 - Collects complete `StreamTelemetry` frames and processes them in batches (at least 100 frames, checked every second); each batch is fused with the current estimate, which is kept with its full 8×8 covariance.
-- Stages: the initial guess from the configuration (with a large sd), then a fixed number of horizon batches (the detected horizon against the gravity horizon gives roll, pitch and focal length roughly), then feature batches: every inlier of frame 1 is ray-cast on the current `Terrain` with the current estimate (depth) and, with the depth fixed, reprojected into frame 2 (Ceres, Huber loss), repeated a few passes per batch. Only the feature batches observe λ (it starts at 0); the horizon line is fitted as straight.
-- Fusion: the current estimate enters each batch solve as a prior residual, so the solution is the fused estimate and a batch with few or poor samples moves it little. Residuals are whitened by their robust sd times an inflation factor (matches of one frame share its pose and terrain errors, so the formal covariance is optimistic); process noise lets old batches fade.
+- Stages: the initial guess from the configuration (with a large sd), then horizon batches until a horizon step is shorter than `horizon.convergence` sds (the detected horizon against the gravity horizon gives roll, pitch and focal length roughly; yaw, principal point and λ stay at the initial guess; it only gives the feature stage its starting point, the sd restarts from the initial guess), then feature batches: every inlier of frame 1 is ray-cast on the current `Terrain` with the current estimate (depth) and, with the depth fixed, reprojected into frame 2 (Ceres, Huber loss), repeated (ray-cast again) up to two passes per batch while a pass still moves the estimate by at least one sd. Only the feature batches observe λ (it starts at 0); the horizon line is fitted as straight.
+- Fusion: the current estimate enters each batch solve as a prior residual, so the solution is the fused estimate and a batch with few or poor samples moves it little. One error per frame, whitened by a fixed sd per method; a frame's matches share its pose and terrain errors, so their stacked residuals are scaled by 1/√n and the frame counts as one measurement (Huber per frame); process noise lets old batches fade.
 - Translation between frames matters: a rotation-only model biases the principal point and pitch; a flat-ground model biases the FOV under fast rotation.
-- `valid` when every sd is below its threshold. Re-initializes on `reset`. Publishes `CameraInfo` with the stage after every update.
+- `valid` when every sd is below its threshold. Re-initializes on `reset`. Publishes `CameraInfo` with the stage after every successful batch.
 
 ### terrain_model
 
@@ -143,27 +139,16 @@ The package has two roles for every frame, in this order. Each role is its own n
 - Exists because the terrain is not planar.
 - Publishes `Terrain` with `transient_local` QoS (depth 1), so late subscribers get the current grid. Consumers use `ifc_tools::TerrainReceiver::grid()` (`z(x, y)`, `raycast(p, v)`) and ignore a grid whose origin differs from the NED origin of their telemetry.
 
-### structure_from_motion
-
-- Starts when usable delay, orientation and intrinsics are available, then continues refining them as calibration evolves.
-- Camera poses from `StreamTelemetry` and `CalibrationResults`, and ground geometry from `Terrain`, are uncertain constraints. Ground points are tracked over many frames.
-- Reprojection error may also reflect timing, pose, terrain or feature errors; it is not automatically lens distortion. Weight these constraints by uncertainty and use a robust loss. One bundle adjustment estimates:
-  - the distortion coefficients;
-  - small corrections of orientation and intrinsics.
-- Publishes `Distortion`, plus `CameraOrientation` and `CameraIntrinsics` as corrections.
-
 ### calibration_manager
 
 - Governs the whole process and bootstraps the stages in dependency order:
   1. delay;
-  2. orientation and intrinsics;
-  3. distortion.
+  2. orientation, intrinsics and distortion.
 - Subsequently runs continuous refinement: acceptance never freezes a parameter, and delay can change during flight.
 - Filters incoming estimates and checks observability, uncertainty and held-out validation before acceptance. Accounts for shared data in overlapping windows rather than treating repeated fits as independent evidence.
 - Owns delay-update filtering: distinguishes noisy estimates, gradual drift and latency jumps before publishing an update. A detected jump invalidates fitting windows spanning the change and temporarily pauses camera-parameter updates until alignment is reliable, so timing errors are not absorbed into camera calibration.
 - Implemented: `DelaySubmanager` smooths `Delay` estimates with a 1D random-walk Kalman filter (`R = delay_sd²`), rejects outliers with an innovation gate, resets to the new delay after consecutive rejections (latency jump) and publishes `delay`, `delay_sd` and a hysteresis-gated `delay_status` in `CalibrationResults`.
+- Implemented: `CameraSubmanager` republishes the latest `CameraInfo` from `camera_estimator` (which estimates continuously) and decides its `status`: valid when every sd is below `calibration_manager.camera.valid_sd.*`.
 - Publishes versioned updates with validity times. If an accepted result becomes unreliable, marks it as estimating again and pauses dependent estimation until usable alignment/calibration is restored.
 - Publishes all accepted values in `CalibrationResults`, the only feedback path:
-  - `telemetry_synchronizer` uses the delay;
-  - `structure_from_motion` uses orientation and intrinsics.
-- Merges jointly estimated corrections from `structure_from_motion` as one consistent revision of orientation, intrinsics and distortion.
+  - `telemetry_synchronizer` uses the delay.

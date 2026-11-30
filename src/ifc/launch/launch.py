@@ -1,5 +1,6 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -9,11 +10,19 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('params_file', default_value='config.yaml'),
+        DeclareLaunchArgument('panel', default_value='true'),
         Node(
             package='calibration_manager',
             executable='calibration_manager',
             parameters=[params_file],
             output='screen',
+        ),
+        Node(
+            package='ifc',
+            executable='calibration_panel',
+            parameters=[params_file],
+            output='screen',
+            condition=IfCondition(LaunchConfiguration('panel')),
         ),
         Node(
             package='camera_estimator',

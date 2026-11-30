@@ -41,7 +41,7 @@ mkdir -p src/{{name}}/include src/{{name}}/src
     <version>0.0.0</version>
     <description>{{name}} package for the IFC workspace.</description>
     <maintainer email="{{email}}">{{maintainer}}</maintainer>
-    <license>TODO</license>
+    <license>Apache-2.0</license>
 
     <buildtool_depend>ament_cmake</buildtool_depend>
     <depend>ifc_msgs</depend>

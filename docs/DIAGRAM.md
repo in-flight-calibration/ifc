@@ -38,7 +38,7 @@ flowchart TB
     stream -->|stream_info| manager
 ```
 
-## 2. Camera orientation and intrinsics
+## 2. Camera orientation, intrinsics and distortion
 
 ```mermaid
 flowchart TB
@@ -56,31 +56,4 @@ flowchart TB
     stream -->|stream_telemetry| orientation
     stream -->|stream_telemetry| terrain
     terrain -->|terrain| orientation
-```
-
-## 3. Distortion
-
-```mermaid
-flowchart TB
-    classDef input fill:#6aa84f,stroke:#274e13,color:#fff
-    classDef manager fill:#e69138,stroke:#783f04,color:#fff
-    classDef telemetry fill:#3d85c6,stroke:#073763,color:#fff
-
-    subgraph sources [" "]
-        direction LR
-        camera([Camera stream]):::input
-        stream([Stream telemetry]):::telemetry
-    end
-    style sources fill:none,stroke:none
-
-    manager([Calibration manager]):::manager
-    sfm([Structure from Motion])
-    terrain([Terrain model])
-
-    camera -->|video| sfm
-    manager -.->|calibration_results| sfm
-    sfm -->|distortion<br/>camera_orientation_correction<br/>camera_intrinsics_correction| manager
-    stream -->|stream_telemetry| sfm
-    stream -->|stream_telemetry| terrain
-    terrain -->|terrain| sfm
 ```
