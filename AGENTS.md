@@ -20,7 +20,7 @@
 
 - Ask before design decisions with several reasonable options; then implement exactly the chosen variant.
 - Validate with the real data: build, run tests, then check against the bag the user is playing in the background.
-- Update `.github/copilot-instructions.md` (and an existing `wip/PLAN.md`) together with behaviour changes; remove `wip/PLAN.md` once its work is done.
+- Update `.github/copilot-instructions.md` together with behaviour changes.
 - Do not commit; the user commits (messages like `add: ...`, `update: ...`, `fix: ...`, `refactor: ...`, `rename: ...`).
 
 ## Repository

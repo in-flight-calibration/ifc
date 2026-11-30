@@ -19,7 +19,6 @@ ROS 2 **lyrical** colcon workspace (C++20, OpenCV 4.10, Eigen, Ceres, GDAL) for 
 - `src/px4_msgs/msg/` is generated: never hand-edit; run `python3 src/px4_msgs/sync.py`.
 - `ifc_msgs` picks up every `msg/*.msg` via `file(GLOB)`; re-run colcon after adding one.
 - New packages: follow `.github/skills/ros2_pkg_create/SKILL.md` (creates the package, its GitHub repo and the submodule).
-- `wip/PLAN.md` is a design plan for unfinished work (currently `camera_estimator` follow-ups), `wip/journal.md` holds observations; neither describes implemented behaviour.
 
 ## Commands
 
