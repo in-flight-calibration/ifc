@@ -10,7 +10,7 @@ Working-style rules (code style, workflow, "do not commit") are in AGENTS.md and
 
 ## What this is
 
-ROS 2 **lyrical** colcon workspace (C++20, OpenCV 4.10, Eigen, Ceres, GDAL) for in-flight camera calibration of a UAV from the camera stream and PX4 autopilot telemetry only. It estimates, in dependency order: (1) the stream-to-telemetry delay, (2) camera mount rotation, intrinsics and lens distortion, jointly. Design, message contracts and the time model `t_ap = t_frame + clock_offset + delay` are in `docs/ARCHITECTURE.md`; the node/topic graph is in `docs/DIAGRAM.md`.
+ROS 2 **lyrical** colcon workspace (C++20, OpenCV 4.10, Eigen, Ceres, GDAL) for in-flight camera calibration of a UAV from the camera stream and PX4 autopilot telemetry only. It estimates, in dependency order: (1) the stream-to-telemetry delay, (2) camera mount rotation, intrinsics and lens distortion, jointly. Design, message contracts and the time model `t_ap = regularized_timestamp + delay` are in `docs/ARCHITECTURE.md`; the node/topic graph is in `docs/DIAGRAM.md`.
 
 ## Repository layout
 
@@ -43,7 +43,7 @@ ros2 run horizon_detection synthetic_horizon --ros-args -p horizon_detection.deb
 # run
 ./ifc.sh                         # build everything and launch all nodes with config.yaml
 ./replay.sh records/<bag>        # start rmw_zenohd and loop a recorded bag
-./record.sh [output]             # record stream telemetry + terrain into records/<date>
+./record.sh [output]             # record every IFC topic into records/<date>
 ros2 run delay_estimator delay_estimator --ros-args --params-file config.yaml   # one node by hand
 ```
 

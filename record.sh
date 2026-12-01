@@ -27,5 +27,15 @@ source "$SCRIPT_DIR/install/setup.bash"
 ros2 bag record \
   -o "$OUTPUT" \
   --topics \
+  /calibration_manager/calibration_results \
+  /camera_estimator/camera_info \
+  /delay_estimator/delay \
+  /delay_estimator/performance \
+  /feature_tracker/features \
+  /feature_tracker/performance \
+  /horizon_detection/horizon \
+  /horizon_detection/performance \
+  /stream_telemetry/stream_info \
   /stream_telemetry/stream_telemetry \
+  /telemetry_synchronizer/autopilot_telemetry \
   /terrain_model/terrain

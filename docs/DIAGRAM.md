@@ -2,7 +2,6 @@
 
 ## 1. Delay estimation
 
-`stream_telemetry` has two roles: it first publishes `stream_info` (frame time, size, reset) as soon as a frame arrives, and then `stream_telemetry` (that `stream_info` plus synchronized telemetry, horizon and features) once all data of the frame have arrived.
 
 ```mermaid
 flowchart TB
@@ -23,14 +22,13 @@ flowchart TB
     camera -->|video| horizon
     camera -->|video| tracker
     camera -->|video| stream
-    autopilot -->|vehicle_attitude<br/>vehicle_angular_velocity| delay
-    autopilot -->|vehicle_attitude<br/>vehicle_local_position<br/>vehicle_global_position| synchronizer
+    autopilot -->|vehicle_attitude<br/>vehicle_local_position| delay
+    autopilot -->|vehicle_attitude<br/>vehicle_angular_velocity<br/>vehicle_local_position<br/>vehicle_global_position| synchronizer
     horizon -->|horizon| tracker
     horizon -->|horizon| delay
     tracker -->|feature_matches| delay
     delay -->|delay| manager
     manager -.->|calibration_results| synchronizer
-    synchronizer -.->|autopilot_telemetry| tracker
     synchronizer -->|autopilot_telemetry| stream
     horizon -->|horizon| stream
     tracker -->|feature_matches| stream
