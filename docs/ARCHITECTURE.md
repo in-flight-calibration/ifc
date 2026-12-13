@@ -25,8 +25,8 @@ Inputs (not nodes of the system):
 | `VehicleLocalPosition` | `px4_msgs` | Position and velocity in local NED [m, m/s], NED origin `ref_lat`, `ref_lon`, `ref_alt` and sample time. |
 | `VehicleGlobalPosition` | `px4_msgs` | Latitude, longitude, altitude and sample time. |
 | `Horizon` | `ifc_msgs` | Horizon line (angle θ, distance ρ) in the normalized image frame, their standard deviations, confidence and source image time. |
-| `Features` | `ifc_msgs` | Matches (`Match`: 256-bit persistent id, normalized coordinates x1 y1 x2 y2, `inlier` flag, quality) between two subsequent frames, the fundamental matrix `F` (3×3, normalized coordinates; NaN when not reliably fitted), the affine map `x₂ = A·x₁ + t` (NaN when not reliable), `frozen` (the source repeated the previous picture) and both frame times. |
-| `Delay` | `ifc_msgs` | Delay and its standard deviation [ns, `float64`, NaN when invalid], with a `status` (`ifc_msgs/Status`: `INVALID=0`, `VALID=1`); header stamp is the publication time. |
+| `Features` | `ifc_msgs` | Matches (`Match`: normalized coordinates x1 y1 x2 y2, `inlier` flag, quality) between two subsequent frames, the fundamental matrix `F` (3×3, normalized coordinates; NaN when not reliably fitted), the affine map `x₂ = A·x₁ + t` (NaN when not reliable), `frozen` (the source repeated the previous picture) and both frame times. |
+| `Delay` | `ifc_msgs` | Delay and its standard deviation [ns, `float64`, NaN when invalid], the `overlap` (fraction of its samples shared with the previous estimate), with a `status` (`ifc_msgs/Status`: `INVALID=0`, `VALID=1`); header stamp is the publication time. |
 | `AutopilotTelemetry` | `ifc_msgs` | Body attitude, angular velocity, vehicle reference-point local position and velocity with its NED origin (`ref_lat`, `ref_lon`, `ref_alt`) and global position interpolated for a source frame using the current accepted delay, keyed by the frame's `image_timestamp`; components that cannot be interpolated are NaN. |
 | `StreamInfo` | `ifc_msgs` | Per frame, without the image: `header` (publication time), `image_timestamp` (source frame time, matching key), `regularized_timestamp` (source frame time fitted to the periodic frame clock, used for telemetry interpolation), `uint32[2] size` (width, height [px]) and `bool reset` (true on the first frame after the source time went backwards). |
 | `StreamTelemetry` | `ifc_msgs` | Per frame: its `StreamInfo` (frame time, size, reset), interpolated attitude, local and global position, horizon and feature matches. |
@@ -61,13 +61,13 @@ Inputs (not nodes of the system):
 
 ### feature_tracker
 
-- Detects ORB features in every frame (`ORB::detectAndCompute`) and matches them with the previous frame (brute-force Hamming, k = 2, Lowe ratio test). The id is the descriptor of the feature's first observation.
-- Uses only the region below the horizon. Sky and clouds give no reliable, static features.
+- Detects ORB features in every frame (`ORB::detectAndCompute`) and matches them with the previous frame (brute-force Hamming, k = 2, Lowe ratio test).
+- Detects keypoints only below the horizon: the ground mask is passed to ORB, so the image is not cut and the descriptors near the horizon see real pixels instead of a black edge. Sky and clouds give no reliable, static features.
 - Works on the images alone; no telemetry is used.
 - Marks the frame `frozen` when more than half of the inlier matches moved less than `feature_tracker.frozen_displacement` (the source repeated the picture under a new timestamp); consumers skip such frames.
 - Fits the affine map of the matches (`estimateAffine2D`, RANSAC), NaN with too few matches or insufficient spread; it is the image-motion summary used by the delay flow method.
 - Flags outliers with RANSAC on the fundamental matrix `F`. This needs no intrinsics. A degenerate or unreliable fit is marked invalid rather than presented as reliable geometry.
-- Publishes inlier matches in normalized image coordinates (origin at the centre, x right, y down, scaled to [-1, 1] per axis). The up-to-256-bit ids persist while a feature is tracked, so multi-frame tracks can be built. Fundamental matrix `F` is published in the same `Features` message and is NaN when the fit is degenerate or unreliable.
+- Publishes inlier matches in normalized image coordinates (origin at the centre, x right, y down, scaled to [-1, 1] per axis). Fundamental matrix `F` is published in the same `Features` message and is NaN when the fit is degenerate or unreliable.
 
 ### delay_estimator
 
@@ -90,7 +90,7 @@ Inputs (not nodes of the system):
   - Mere motion is insufficient: regular single-axis or periodic motion can let the fitted camera mapping absorb a time shift or produce several delay minima.
   - Multi-axis excitation with varying frequency reduces temporal ambiguity, but does not replace observability checks.
   - Requires sufficient excitation, a parabolic minimum inside the search window and a low normalized fit cost at that minimum. Low residuals or stable repeated estimates alone do not establish correctness.
-- Search: coarse-to-fine grid (20, 5, 1 ms) plus ±5 finest steps around the minimum. Each method yields a normalized robust cost `J(Δt)`; a window is rejected with too few samples, insufficient excitation or `J_min > 0.5`. The delay is the vertex of a parabola fitted to `J` around the minimum, its sd `√(J_min/(dof·c))`; both methods are fused by inverse-variance weighting.
+- Search: coarse-to-fine grid (20, 5, 1 ms) plus ±5 finest steps around the minimum. Each method yields a normalized robust cost `J(Δt)`; a window is rejected with too few samples, insufficient excitation or `J_min > 0.5`. The delay is the vertex of a parabola fitted to `J` around the minimum, its sd `√(J_min/(dof·c))`; both methods are fused by inverse-variance weighting. Consecutive updates share most of their samples, so each method also gives its `overlap`, the fraction of its samples the previous update also had (counted by the sample synchronizer); the published overlap is the mean of the methods' overlaps.
 - Publishes `Delay` in nanoseconds with its standard deviation; `status = INVALID` when the window is rejected.
 
 ### telemetry_synchronizer
@@ -119,7 +119,7 @@ The package has two roles for every frame, in this order. Each role is its own n
 
 - Each new `StreamInfo` starts a new `StreamTelemetry` containing it; `prev_*` fields are copied from the previous frame (left empty after `reset`).
 - Buffers the last few `AutopilotTelemetry`, `Features` and `Horizon` messages, so parts arriving before their frame's `StreamInfo` are still matched by image timestamp.
-- Is published, synchronized, when the next frame's `StreamInfo` arrives (one frame late): from each buffer, samples older than the frame are dropped and the one with the frame's image timestamp is taken (features must match both the previous and the current frame); a missing part keeps default values with a zero image timestamp and `complete` is false; it is also false when the previous frame or its autopilot telemetry or horizon is missing (e.g. first frame or after `reset`).
+- Is published, synchronized, when the next frame's `StreamInfo` arrives (one frame late): from each buffer, samples older than the frame are dropped and the one with the frame's image timestamp is taken (features must match both the previous and the current frame); a missing part keeps default values with a zero image timestamp and `complete` is false; it is also false when the previous frame or its autopilot telemetry or horizon is missing (e.g. first frame or after `reset`). An incomplete frame after a present one is logged as a throttled warning naming the missing parts: frame processing slower than the frame rate would otherwise leave every frame incomplete without notice.
 - Joins already interpolated `AutopilotTelemetry` by source frame timestamp; does not repeat interpolation or delay correction.
 - Adds the horizon and feature matches of the same frame.
 - Is the single source of per-frame data for all later stages.
@@ -139,11 +139,12 @@ The package has two roles for every frame, in this order. Each role is its own n
 - The elevation source is a DTM in GeoTIFF files (GUGiK NMT, 1 m averaged server-side to `--resolution`, default 10 m, fetched offline by `src/terrain_model/dtm.py` into `src/terrain_model/dtm`), reprojected with GDAL into PX4's azimuthal equidistant projection of the origin.
 - Loads the whole grid (about 60–80 ms for 1001×1001 at 10 m on one core) on a new origin, a reset or a jump beyond the grid; on a move of at least the hysteresis (100 m) from its centre it shifts the matrix and loads only the uncovered strips (about 15–25 ms); the DTM mosaic is opened once at startup.
 - Exists because the terrain is not planar.
+- Warns (throttled) when it has no terrain: no finite position or NED origin, or no DTM tiles around the vehicle. `camera_estimator` warns when a batch gives no errors (e.g. no terrain for the feature stage).
 - Publishes `Terrain` with `transient_local` QoS (depth 1), so late subscribers get the current grid. Consumers use `ifc_tools::TerrainReceiver::grid()` (`z(x, y)`, `raycast(p, v)`) and ignore a grid whose origin differs from the NED origin of their telemetry.
 
 ### calibration_manager
 
 - Governs the process in dependency order: 1. delay; 2. orientation, intrinsics and distortion. Refinement is continuous: validity never freezes a parameter, and delay can change during flight.
-- `DelaySubmanager` smooths `Delay` estimates with a 1D random-walk Kalman filter (`R = delay_sd²`), rejects outliers with an innovation gate, resets to the new delay after consecutive rejections (latency jump) and publishes `delay`, `delay_sd` and a hysteresis-gated `delay_status` in `CalibrationResults`.
+- `DelaySubmanager` smooths `Delay` estimates with a 1D random-walk Kalman filter (`R = delay_sd² / (1 − overlap)`, so overlapping estimates are not counted twice; an estimate with `overlap ≥ 1` is skipped), rejects outliers with an innovation gate, resets to the new delay after consecutive rejections (latency jump) and publishes `delay`, `delay_sd` and a hysteresis-gated `delay_status` in `CalibrationResults`.
 - `CameraSubmanager` republishes the latest `CameraInfo` from `camera_estimator` (which estimates continuously) and decides its `status`: valid when every sd is below `calibration_manager.camera.valid_sd.*`.
 - `CalibrationResults` is the only feedback path: `telemetry_synchronizer` uses the delay.

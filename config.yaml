@@ -18,7 +18,7 @@
         innov_gate_sd: 5.0
         max_rejections: 3
         process_noise: 0.25
-        validity_hysteresis: [0.5, 1.5]
+        validity_hysteresis: [1.2, 2.0]
       topic: /calibration_manager/calibration_results
       update_ms: 500
 
@@ -60,7 +60,6 @@
       debug_view: false
       feature_buffer_size: 300
       flow:
-        expansion: false
         huber_k: 1.345
         max_cost: 0.5
         max_iterations: 20
