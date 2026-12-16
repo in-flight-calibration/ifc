@@ -35,6 +35,7 @@
         max_range_m: 3000.0
         passes: 2
         sd: 0.002
+      fixed_principal_point: false
       horizon:
         convergence: 1.0
         sd: 0.1
