@@ -16,14 +16,16 @@ flowchart TB
     tracker([Feature tracker])
     delay([Delay estimator])
     manager([Calibration manager]):::manager
+    bridge([MAVLink bridge])
     synchronizer([Telemetry synchronizer])
     stream([Stream telemetry]):::telemetry
 
     camera -->|video| horizon
     camera -->|video| tracker
     camera -->|video| stream
-    autopilot -->|vehicle_attitude<br/>vehicle_local_position| delay
-    autopilot -->|vehicle_attitude<br/>vehicle_angular_velocity<br/>vehicle_local_position<br/>vehicle_global_position| synchronizer
+    autopilot -->|MAVLink| bridge
+    bridge -->|attitude<br/>local_position| delay
+    bridge -->|attitude<br/>local_position<br/>global_position| synchronizer
     horizon -->|horizon| tracker
     horizon -->|horizon| delay
     tracker -->|feature_matches| delay

@@ -16,7 +16,6 @@ ROS 2 **lyrical** colcon workspace (C++20, OpenCV 4.10, Eigen, Ceres, GDAL) for 
 
 - This repo is only the workspace root: `config.yaml`, scripts, docs, and `src/ifc` (the launch file `src/ifc/launch/launch.py`, which starts every node; add new nodes there, and the PyQt5 `calibration_panel` in `src/ifc/scripts/`).
 - Every other package in `src/` is a **git submodule** with its own repo in `github.com/in-flight-calibration` (see `.gitmodules`). Package changes are committed inside the submodule first, then the submodule pointer here. `src/PlotJuggler` and `src/plotjuggler_msgs` are git-ignored local checkouts.
-- `src/px4_msgs/msg/` is generated: never hand-edit; run `python3 src/px4_msgs/sync.py`.
 - `ifc_msgs` picks up every `msg/*.msg` via `file(GLOB)`; re-run colcon after adding one.
 - New packages: follow `.github/skills/ros2_pkg_create/SKILL.md` (creates the package, its GitHub repo and the submodule).
 

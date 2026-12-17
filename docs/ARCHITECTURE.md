@@ -12,7 +12,7 @@ Node and topic graph: [DIAGRAM.md](DIAGRAM.md).
 Inputs (not nodes of the system):
 
 - **Camera stream** – video from the camera rigidly mounted on the UAV, typically at 30 Hz. Capture, rendering, GStreamer and other processing make it arrive later than autopilot telemetry; observed relative latency is about 50–300 ms. Camera orientation on the UAV, intrinsics and distortion are unknown at start.
-- **Autopilot telemetry** – sensor data (angular velocity) and navigation results (attitude, local and global position); every sample stamped with its sample time. Attitude is available at about 200 Hz; position topics may have different rates. `telemetry_synchronizer` and `delay_estimator` still read the PX4 uORB topics over Zenoh (`px4_msgs`); `mavlink_bridge` publishes the same data from MAVLink (PX4 or ArduPilot) and replaces them once these consumers move over.
+- **Autopilot telemetry** – sensor data (angular velocity) and navigation results (attitude, local and global position); every sample stamped with its sample time. Attitude is available at about 200 Hz; position topics may have different rates. `mavlink_bridge` publishes it from MAVLink (PX4 or ArduPilot); `telemetry_synchronizer` and `delay_estimator` read its topics.
 - **Time contract** – preserve the source frame timestamp and identify whether it denotes capture or a later pipeline stage. Arrival latency is not automatically a timestamp offset: correctly capture-stamped frames on the same clock need buffering, not a second latency correction. The implemented alignment model is `t_ap = t_reg + delay`, where `t_reg` is the frame timestamp regularized to the periodic frame clock (`StreamInfo.regularized_timestamp`) and `delay` is the signed correction estimated from motion, searched in `[−max_delay, 0]` (default 500 ms). Camera and autopilot share one clock domain (`mavlink_bridge` puts autopilot samples on the ROS clock). The sign depends on timestamp semantics, not on arrival order.
 
 ## Messages
@@ -20,10 +20,6 @@ Inputs (not nodes of the system):
 | Message | Package | Description |
 |---------|---------|-------------|
 | `Image` | `sensor_msgs` | Frame and its source timestamp, interpreted according to the time contract. |
-| `VehicleAttitude` | `px4_msgs` | Quaternion body → world (FRD → NED) and sample time. |
-| `VehicleAngularVelocity` | `px4_msgs` | Body angular rate [rad/s] and sample time. |
-| `VehicleLocalPosition` | `px4_msgs` | Position and velocity in local NED [m, m/s], NED origin `ref_lat`, `ref_lon`, `ref_alt` and sample time. |
-| `VehicleGlobalPosition` | `px4_msgs` | Latitude, longitude, altitude and sample time. |
 | `AutopilotAttitude` | `ifc_msgs` | Quaternion (x, y, z, w) body FRD → local NED and body angular velocity [rad/s], stamped with the sample time on the ROS clock by `mavlink_bridge`. |
 | `AutopilotLocalPosition` | `ifc_msgs` | Position and velocity in local NED [m, m/s] with the NED origin `ref_lat`, `ref_lon` [deg], `ref_alt` [m AMSL] (NaN until the autopilot reported it). |
 | `AutopilotGlobalPosition` | `ifc_msgs` | Latitude, longitude [deg] and altitude [m AMSL]. |
@@ -93,7 +89,7 @@ Inputs (not nodes of the system):
   - Longer windows help only while delay remains approximately constant and motion supplies independent information.
 
 - **Method 2 – frame motion ↔ relative attitude.**
-  - For each candidate delay, interpolate the roughly 200 Hz `VehicleAttitude` samples at the two shifted timestamps of a roughly 30 Hz frame pair. Interpolate on rotations, not quaternion components.
+  - For each candidate delay, interpolate the roughly 200 Hz `AutopilotAttitude` samples at the two shifted timestamps of a roughly 30 Hz frame pair. Interpolate on rotations, not quaternion components.
   - Compare image motion over that pair with the relative rotation between those attitudes. Integrated angular velocity over the same interval is an alternative; do not compare frame displacement directly with an instantaneous gyro sample.
   - The camera-centre translation in frame-1 body axes is `q₁⁻¹(p₂ − p₁) + (q₁⁻¹q₂ − I)·r_b` with `r_b = camera.offset`.
   - An unknown linear transition matrix `Θ` (4×6) relates the affine image-motion summary `s = (b_x, b_y, A₀₁, A₁₀)` to the relative rotation `Log(q₁⁻¹q₂)` and translation. It is a local approximation whose validity depends on motion and feature distribution; depth variation remains a nuisance term.
@@ -107,7 +103,7 @@ Inputs (not nodes of the system):
 
 ### telemetry_synchronizer
 
-- Subscribes to frame timestamps from the camera stream (`StreamInfo`), `VehicleAttitude`, `VehicleAngularVelocity`, `VehicleLocalPosition`, `VehicleGlobalPosition` and `CalibrationResults`.
+- Subscribes to frame timestamps from the camera stream (`StreamInfo`), `AutopilotAttitude` (with the angular velocity), `AutopilotLocalPosition`, `AutopilotGlobalPosition` and `CalibrationResults`.
 - Buffers each telemetry topic at its native rate. For every frame, evaluates `t_ap = regularized_timestamp + accepted_delay` and interpolates attitude (slerp), angular velocity, local and global position (linear) at that time, keeping a part of older samples so a drifting delay can still be interpolated.
 - Publishes positions of the telemetry position reference point (the vehicle), not of the camera; attitude remains body-to-world. It does not apply the camera lever arm.
 - The known camera position is the configuration `camera.offset`: a lever arm `r_b` in metres, expressed in body FRD axes from the telemetry position reference point to the camera optical centre. It is not estimated by calibration. Every module that uses autopilot position loads it and applies `p_camera = p_reference + R_wb · r_b` itself (for the global position through the corresponding local navigation frame).
