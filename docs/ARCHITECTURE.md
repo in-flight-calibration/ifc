@@ -12,8 +12,8 @@ Node and topic graph: [DIAGRAM.md](DIAGRAM.md).
 Inputs (not nodes of the system):
 
 - **Camera stream** – video from the camera rigidly mounted on the UAV, typically at 30 Hz. Capture, rendering, GStreamer and other processing make it arrive later than autopilot telemetry; observed relative latency is about 50–300 ms. Camera orientation on the UAV, intrinsics and distortion are unknown at start.
-- **Autopilot telemetry** – sensor data (angular velocity) and navigation results (attitude, local and global position); every sample stamped with its sample time. Attitude is available at about 200 Hz; position topics may have different rates.
-- **Time contract** – preserve the source frame timestamp and identify whether it denotes capture or a later pipeline stage. Arrival latency is not automatically a timestamp offset: correctly capture-stamped frames on the same clock need buffering, not a second latency correction. The implemented alignment model is `t_ap = t_reg + delay`, where `t_reg` is the frame timestamp regularized to the periodic frame clock (`StreamInfo.regularized_timestamp`) and `delay` is the signed correction estimated from motion, searched in `[−max_delay, 0]` (default 500 ms). Camera and autopilot share one clock domain. The sign depends on timestamp semantics, not on arrival order.
+- **Autopilot telemetry** – sensor data (angular velocity) and navigation results (attitude, local and global position); every sample stamped with its sample time. Attitude is available at about 200 Hz; position topics may have different rates. `telemetry_synchronizer` and `delay_estimator` still read the PX4 uORB topics over Zenoh (`px4_msgs`); `mavlink_bridge` publishes the same data from MAVLink (PX4 or ArduPilot) and replaces them once these consumers move over.
+- **Time contract** – preserve the source frame timestamp and identify whether it denotes capture or a later pipeline stage. Arrival latency is not automatically a timestamp offset: correctly capture-stamped frames on the same clock need buffering, not a second latency correction. The implemented alignment model is `t_ap = t_reg + delay`, where `t_reg` is the frame timestamp regularized to the periodic frame clock (`StreamInfo.regularized_timestamp`) and `delay` is the signed correction estimated from motion, searched in `[−max_delay, 0]` (default 500 ms). Camera and autopilot share one clock domain (`mavlink_bridge` puts autopilot samples on the ROS clock). The sign depends on timestamp semantics, not on arrival order.
 
 ## Messages
 
@@ -24,10 +24,14 @@ Inputs (not nodes of the system):
 | `VehicleAngularVelocity` | `px4_msgs` | Body angular rate [rad/s] and sample time. |
 | `VehicleLocalPosition` | `px4_msgs` | Position and velocity in local NED [m, m/s], NED origin `ref_lat`, `ref_lon`, `ref_alt` and sample time. |
 | `VehicleGlobalPosition` | `px4_msgs` | Latitude, longitude, altitude and sample time. |
+| `AutopilotAttitude` | `ifc_msgs` | Quaternion (x, y, z, w) body FRD → local NED and body angular velocity [rad/s], stamped with the sample time on the ROS clock by `mavlink_bridge`. |
+| `AutopilotLocalPosition` | `ifc_msgs` | Position and velocity in local NED [m, m/s] with the NED origin `ref_lat`, `ref_lon` [deg], `ref_alt` [m AMSL] (NaN until the autopilot reported it). |
+| `AutopilotGlobalPosition` | `ifc_msgs` | Latitude, longitude [deg] and altitude [m AMSL]. |
+| `AutopilotStatus` | `ifc_msgs` | Autopilot link: time of the last heartbeat, the clock offset `t_ros − t_autopilot` [ns] used for stamping and `armed`. |
 | `Horizon` | `ifc_msgs` | Horizon line (angle θ, distance ρ) in the normalized image frame, their standard deviations, confidence and source image time. |
 | `Features` | `ifc_msgs` | Matches (`Match`: normalized coordinates x1 y1 x2 y2, `inlier` flag, quality) between two subsequent frames, the fundamental matrix `F` (3×3, normalized coordinates; NaN when not reliably fitted), the affine map `x₂ = A·x₁ + t` (NaN when not reliable), `frozen` (the source repeated the previous picture) and both frame times. |
 | `Delay` | `ifc_msgs` | Delay and its standard deviation [ns, `float64`, NaN when invalid], the `overlap` (fraction of its samples shared with the previous estimate), with a `status` (`ifc_msgs/Status`: `INVALID=0`, `VALID=1`); header stamp is the publication time. |
-| `AutopilotTelemetry` | `ifc_msgs` | Body attitude, angular velocity, vehicle reference-point local position and velocity with its NED origin (`ref_lat`, `ref_lon`, `ref_alt`) and global position interpolated for a source frame using the current accepted delay, keyed by the frame's `image_timestamp`; components that cannot be interpolated are NaN. |
+| `AutopilotTelemetry` | `ifc_msgs` | `attitude` (`AutopilotAttitude`: body attitude and angular velocity), `local_position` (`AutopilotLocalPosition`: vehicle reference-point position and velocity with its NED origin) and `global_position` (`AutopilotGlobalPosition`) interpolated for a source frame using the current accepted delay, keyed by the frame's `image_timestamp`; components that cannot be interpolated are NaN. |
 | `StreamInfo` | `ifc_msgs` | Per frame, without the image: `header` (publication time), `image_timestamp` (source frame time, matching key), `regularized_timestamp` (source frame time fitted to the periodic frame clock, used for telemetry interpolation), `uint32[2] size` (width, height [px]) and `bool reset` (true on the first frame after the source time went backwards). |
 | `StreamTelemetry` | `ifc_msgs` | Per frame: its `StreamInfo` (frame time, size, reset), interpolated attitude, local and global position, horizon and feature matches. |
 | `CameraInfo` | `ifc_msgs` | Rotation body → camera (quaternion), focal length and principal point (normalized), division-model distortion λ, each with its standard deviation, plus estimation stage and status. |
@@ -39,6 +43,7 @@ Inputs (not nodes of the system):
 
 | Node | Description |
 |------|-------------|
+| `mavlink_bridge` | Connects to the autopilot (PX4 or ArduPilot) over MAVLink 2 (UDP, serial or TCP), keeps its clock synchronized to ROS time with the MAVLink `TIMESYNC` service, also in flight, and republishes attitude, local and global position stamped on the ROS clock, plus the link status. Disabled by default (`mavlink_bridge.enabled`), e.g. for bag replays. |
 | `horizon_detection` | Detects the horizon line in every frame from the image only, so it works before any calibration. Publishes the line in a normalized image frame with its uncertainty and confidence; frames without a horizon are published as invalid. |
 | `feature_tracker` | Detects ORB features below the horizon and matches them with the previous frame from the images alone, so it works before delay acceptance. RANSAC on the fundamental matrix flags outliers without requiring intrinsics; also detects frozen (repeated) frames and fits an affine map of the image motion. Publishes normalized matches with persistent ids, inlier flags and quality. |
 | `delay_estimator` | Continuously estimates camera-to-telemetry time alignment, treating delay as approximately constant within each fitting window. Searches one delay over `[−500, 0]` ms and compares horizon motion with attitude, or the frame-to-frame affine image motion with relative attitude and translation over the same interval. Fits unknown camera-dependent mappings without requiring prior calibration, and rejects windows with insufficient excitation or ambiguous delay minima. |
@@ -49,6 +54,13 @@ Inputs (not nodes of the system):
 | `calibration_manager` | Governs continuous, iterative calibration. Bootstraps delay, then orientation, intrinsics and distortion; subsequently updates all stages as data permit. Filters the delay with a Kalman filter, decides the validity of delay and camera from their standard deviations and publishes both in `CalibrationResults`. |
 
 ## Node details
+
+### mavlink_bridge
+
+- Three child nodes wired by `mavlink_bridge`: `mavlink_connection` owns the link (UDP, serial or TCP through `libmavconn`), drops other senders and tracks the heartbeat; `mavlink_timesync` synchronizes the clocks; `mavlink_telemetry` converts the MAVLink messages and publishes `/mavlink_bridge/attitude`, `local_position`, `global_position` and `status`.
+- Requests no stream rates: the autopilot streams as configured. PX4 uses the MAVLink mode `ifc` (attitude, local and global position on every estimator update, with default IMU settings 200 Hz and 100 Hz, as in SITL); ArduPilot uses the `SRx_` rates of its port. Only `GPS_GLOBAL_ORIGIN`, which autopilots send on change or on request, is requested once a second until it arrives.
+- Time sync: a `TIMESYNC` request every 100 ms; per 1 s slice the reply with the lowest round-trip time is kept, and a least-squares line `offset(t) = a + b·t` (b = clock drift) is fitted over the last 10 s. It runs continuously, so it follows the drift of a real autopilot crystal (about 0.01–0.05 ms/s) and of an overloaded SITL. Every sample is stamped `time_boot_ms·10⁶ + offset(arrival time)`; `time_boot_ms` limits the resolution to 1 ms.
+- In SITL the offset scatters about 0.3 ms (sd) around its line, and samples arrive 2–3 ms after their stamp.
 
 ### horizon_detection
 

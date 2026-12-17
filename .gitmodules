@@ -31,3 +31,6 @@
 [submodule "src/camera_estimator"]
 	path = src/camera_estimator
 	url = git@github.com:in-flight-calibration/camera_estimator.git
+[submodule "src/mavlink_bridge"]
+	path = src/mavlink_bridge
+	url = git@github.com:in-flight-calibration/mavlink_bridge.git

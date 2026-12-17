@@ -134,6 +134,19 @@
       performance_topic: /horizon_detection/performance
       topic: /horizon_detection/horizon
 
+    mavlink_bridge:
+      autopilot:
+        component_id: 1
+        endpoint: udp://0.0.0.0:14620@
+        system_id: 1
+      enabled: false
+      timesync:
+        max_rtt_ms: 100
+        min_samples: 5
+        period_ms: 100
+        slice_ms: 1000
+        window_ms: 10000
+
     stream_telemetry:
       buffer_size: 3
       regularization_gain: 0.01

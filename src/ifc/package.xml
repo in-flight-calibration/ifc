@@ -17,6 +17,7 @@
     <exec_depend>ifc_msgs</exec_depend>
     <exec_depend>launch</exec_depend>
     <exec_depend>launch_ros</exec_depend>
+    <exec_depend>mavlink_bridge</exec_depend>
     <exec_depend>python3-pyqt5</exec_depend>
     <exec_depend>rclpy</exec_depend>
     <exec_depend>stream_telemetry</exec_depend>

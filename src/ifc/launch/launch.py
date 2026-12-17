@@ -49,6 +49,12 @@ def generate_launch_description():
             output='screen',
         ),
         Node(
+            package='mavlink_bridge',
+            executable='mavlink_bridge',
+            parameters=[params_file],
+            output='screen',
+        ),
+        Node(
             package='stream_telemetry',
             executable='stream_telemetry',
             parameters=[params_file],

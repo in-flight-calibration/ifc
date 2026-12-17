@@ -22,7 +22,7 @@ ROS 2 **lyrical** colcon workspace (C++20, OpenCV 4.10, Eigen, Ceres, GDAL) for 
 
 ## Commands
 
-Always run from the workspace root. `./setup.sh` installs non-ROS deps (Eigen, Ceres, GDAL, pyproj).
+Always run from the workspace root. `./setup.sh` installs non-ROS deps (Eigen, Ceres, GDAL, pyproj) and, with `rosdep`, the ROS deps declared in the packages' `package.xml`. `src/PlotJuggler` needs both `COLCON_IGNORE` and `CATKIN_IGNORE` (rosdep only honours the latter).
 
 ```bash
 source /opt/ros/lyrical/setup.bash
@@ -33,7 +33,7 @@ colcon build --packages-up-to delay_estimator --cmake-args -DBUILD_TESTING=ON   
 source install/setup.bash
 
 # tests (CTest executables printing PASS/FAIL)
-colcon test --packages-select camera_estimator delay_estimator feature_tracker ifc_tools terrain_model
+colcon test --packages-select camera_estimator delay_estimator feature_tracker ifc_tools mavlink_bridge terrain_model
 colcon test --packages-select delay_estimator --ctest-args -R '^delay_estimator_core$'   # single test
 colcon test-result --verbose
 

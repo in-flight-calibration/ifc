@@ -21,7 +21,7 @@ git clone --recurse-submodules <this repository>
 ## Build and run
 
 ```bash
-./setup.sh                                   # non-ROS dependencies (Eigen, Ceres, GDAL, pyproj)
+./setup.sh                                   # non-ROS dependencies (Eigen, Ceres, GDAL, pyproj), ROS ones via rosdep
 source /opt/ros/lyrical/setup.bash
 colcon build && source install/setup.bash
 ./ifc.sh                                     # build and launch all nodes with config.yaml
@@ -35,6 +35,6 @@ All nodes use `rmw_zenoh_cpp`; when running nodes by hand export `RMW_IMPLEMENTA
 
 ```bash
 colcon build --cmake-args -DBUILD_TESTING=ON
-colcon test --packages-select camera_estimator delay_estimator feature_tracker ifc_tools terrain_model
+colcon test --packages-select camera_estimator delay_estimator feature_tracker ifc_tools mavlink_bridge terrain_model
 colcon test-result --verbose
 ```
