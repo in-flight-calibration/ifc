@@ -59,7 +59,7 @@
       attitude_buffer_size: 4000
       debug: false
       debug_view: false
-      feature_buffer_size: 300
+      feature_buffer_size: 200
       flow:
         huber_k: 1.345
         max_cost: 0.5
@@ -73,7 +73,7 @@
         max_iterations: 50
         min_excitation_rad: 0.02
         min_samples: 60
-      horizon_buffer_size: 300
+      horizon_buffer_size: 200
       local_position_buffer_size: 2000
       performance_topic: /delay_estimator/performance
       search:
