@@ -57,6 +57,7 @@
         focal_length: 3.0e-05
         principal_point: 3.0e-04
         rotation_deg: 0.018
+      performance_topic: /camera_estimator/performance
       topic: /camera_estimator/camera_info
       update_ms: 1000
 
@@ -166,6 +167,7 @@
       dtm_directory: src/terrain_model/dtm
       half_size_m: 5000
       hysteresis_m: 100
+      performance_topic: /terrain_model/performance
       resolution_m: 10
       topic: /terrain_model/terrain
 

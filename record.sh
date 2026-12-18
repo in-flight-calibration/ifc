@@ -29,6 +29,7 @@ ros2 bag record \
   --topics \
   /calibration_manager/calibration_results \
   /camera_estimator/camera_info \
+  /camera_estimator/performance \
   /delay_estimator/flow \
   /delay_estimator/horizon \
   /delay_estimator/performance \
@@ -39,4 +40,5 @@ ros2 bag record \
   /stream_telemetry/stream_info \
   /stream_telemetry/stream_telemetry \
   /telemetry_synchronizer/autopilot_telemetry \
+  /terrain_model/performance \
   /terrain_model/terrain
