@@ -2,7 +2,6 @@
 import math
 import signal
 import sys
-from collections import deque
 from datetime import datetime, timezone
 
 import rclpy
@@ -106,23 +105,11 @@ def groups(results):
     }
 
 
-class Stream:
-    FRAMES = 30
-
-    def __init__(self):
-        self._stamps = deque(maxlen=self.FRAMES)
-
-    def values(self, info):
-        if info.reset:
-            self._stamps.clear()
-
-        self._stamps.append(nanoseconds(info.regularized_timestamp))
-        span = (self._stamps[-1] - self._stamps[0]) * 1e-9
-        fps = f'{(len(self._stamps) - 1) / span:.2f}' if span > 0 else '—'
-        return {
-            'FPS': fps,
-            'Size': f'{info.size[0]} × {info.size[1]} px',
-        }
+def stream(info):
+    return {
+        'FPS': f'{info.fps:.2f}' if math.isfinite(info.fps) else '—',
+        'Size': f'{info.size[0]} × {info.size[1]} px',
+    }
 
 
 class Group(QGroupBox):
@@ -154,7 +141,6 @@ class Panel(QWidget):
         super().__init__()
         self.setWindowTitle('Calibration')
         empty = groups(CalibrationResults()) | {'Stream': ['FPS', 'Size']}
-        self._stream = Stream()
         self._groups = {}
         layout = QVBoxLayout(self)
 
@@ -163,7 +149,7 @@ class Panel(QWidget):
             layout.addWidget(self._groups[title])
 
     def show_stream(self, info):
-        self._groups['Stream'].show_values(self._stream.values(info))
+        self._groups['Stream'].show_values(stream(info))
 
     def show_results(self, results):
         for title, values in groups(results).items():
