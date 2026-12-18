@@ -32,7 +32,7 @@ colcon build --packages-up-to delay_estimator --cmake-args -DBUILD_TESTING=ON   
 source install/setup.bash
 
 # tests (CTest executables printing PASS/FAIL)
-colcon test --packages-select camera_estimator delay_estimator feature_tracker ifc_tools mavlink_bridge terrain_model
+colcon test --packages-select calibration_manager camera_estimator delay_estimator feature_tracker ifc_tools mavlink_bridge terrain_model
 colcon test --packages-select delay_estimator --ctest-args -R '^delay_estimator_core$'   # single test
 colcon test-result --verbose
 
@@ -54,15 +54,15 @@ Per-frame pipeline (FlightGear publishes `/flightgear/image`; consumers use the 
 
 1. `stream_telemetry` (role 1, `Info`) publishes `StreamInfo` (frame time, size, `reset` when time goes backwards) for every frame.
 2. `horizon_detection` publishes `Horizon` per frame (empty detection = `confidence 0`, NaN fields; consumers skip it). `feature_tracker` waits for the frame's horizon, masks to the ground and publishes `Features` (ORB matches, inlier flags, affine map).
-3. `delay_estimator` fits horizon↔attitude and feature-flow↔relative-motion over a grid search of delays, fuses both into `Delay`.
-4. `calibration_manager` Kalman-filters the delay and republishes the latest `CameraInfo` with a validity decided from its sds into `CalibrationResults`.
+3. `delay_estimator` fits horizon↔attitude and feature-flow↔relative-motion over a grid search of delays and publishes one `Delay` per method.
+4. `calibration_manager` combines both in a Kalman filter (delay plus one slowly varying error per method) and republishes the latest `CameraInfo` with a validity decided from its sds into `CalibrationResults`.
 5. `telemetry_synchronizer` is the **only** place the accepted delay is applied: on each `StreamInfo` it interpolates PX4 attitude/position at `image_timestamp + delay` into `AutopilotTelemetry`.
 6. `stream_telemetry` (role 2) bundles `StreamInfo`, `AutopilotTelemetry`, `Horizon` and `Features` into `StreamTelemetry`, always exactly one frame late.
 7. `terrain_model` builds a local NED terrain grid from offline DTM tiles around the vehicle; `camera_estimator` consumes `StreamTelemetry` in batches (horizon batches first, then feature batches ray-cast on the terrain) and publishes `CameraInfo` (mount rotation, focal, principal point, division-model distortion with sds).
 
 Cross-cutting conventions:
 
-- Shared code lives in header-only `ifc_tools` (`ImageReceiver`, `BufferedReceiver`, `RingBuffer`, `Interpolator`, `KalmanFilter1D`, `TerrainGrid`, and `msg/<message>.hpp` converters with `<Name>Receiver`/`<Name>Utils`).
+- Shared code lives in header-only `ifc_tools` (`ImageReceiver`, `BufferedReceiver`, `RingBuffer`, `Interpolator`, `KalmanFilter<N>`, `TerrainGrid`, and `msg/<message>.hpp` converters with `<Name>Receiver`/`<Name>Utils`).
 - Nodes that own child nodes expose them via `std::vector<rclcpp::Node::SharedPtr> children() const`; `main.cpp` adds the node and every child to an executor.
 - Root `config.yaml` uses the `/**` selector so parameters reach every separately constructed node; header defaults must equal it.
 - Timestamps are `int64_t` ns; frame time is preserved as `image_timestamp`, while `header.stamp` is publication time.

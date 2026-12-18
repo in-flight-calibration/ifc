@@ -14,10 +14,16 @@
           rotation_deg: 0.5
       debug: true
       delay:
+        flow:
+          error_sd: 3.0
+          error_time_constant: 1000.0
+        horizon:
+          error_sd: 6.0
+          error_time_constant: 300.0
         innov_gate_sd: 5.0
         max_rejections: 3
-        process_noise: 0.25
-        validity_hysteresis: [1.2, 2.0]
+        slew_rate: 4.2
+        validity_hysteresis: [5.0, 7.0]
       topic: /calibration_manager/calibration_results
       update_ms: 500
 
@@ -66,6 +72,7 @@
         min_excitation_rad_s: 0.05
         min_samples: 60
         ridge: 0.001
+      flow_topic: /delay_estimator/flow
       horizon:
         huber_k: 1.345
         max_cost: 0.5
@@ -73,13 +80,13 @@
         min_excitation_rad: 0.02
         min_samples: 60
       horizon_buffer_size: 300
+      horizon_topic: /delay_estimator/horizon
       local_position_buffer_size: 2000
       performance_topic: /delay_estimator/performance
       search:
         max_delay_ns: 500000000
         neighbours: 5
         steps_ns: [20000000, 5000000, 1000000]
-      topic: /delay_estimator/delay
       update_ms: 500
 
     feature_tracker:

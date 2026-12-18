@@ -29,7 +29,8 @@ ros2 bag record \
   --topics \
   /calibration_manager/calibration_results \
   /camera_estimator/camera_info \
-  /delay_estimator/delay \
+  /delay_estimator/flow \
+  /delay_estimator/horizon \
   /delay_estimator/performance \
   /feature_tracker/features \
   /feature_tracker/performance \

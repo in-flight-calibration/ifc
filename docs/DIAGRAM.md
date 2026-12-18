@@ -29,7 +29,7 @@ flowchart TB
     horizon -->|horizon| tracker
     horizon -->|horizon| delay
     tracker -->|feature_matches| delay
-    delay -->|delay| manager
+    delay -->|flow<br/>horizon| manager
     manager -.->|calibration_results| synchronizer
     synchronizer -->|autopilot_telemetry| stream
     horizon -->|horizon| stream
