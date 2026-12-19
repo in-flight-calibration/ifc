@@ -24,6 +24,24 @@ export RMW_IMPLEMENTATION=rmw_zenoh_cpp
 source /opt/ros/$(ls /opt/ros | sort -V | tail -n 1)/setup.bash 
 source "$SCRIPT_DIR/install/setup.bash"
 
+ATOP_FILE="$OUTPUT.atop"
+atop_pid=
+
+stop_atop() {
+  [ -n "$atop_pid" ] || return 0
+  kill -INT "$atop_pid" 2>/dev/null || true
+  wait "$atop_pid" 2>/dev/null || true
+  [ -d "$OUTPUT" ] && [ -f "$ATOP_FILE" ] && mv "$ATOP_FILE" "$OUTPUT/usage.atop"
+}
+
+if command -v atop > /dev/null; then
+  atop -w "$ATOP_FILE" 1 > /dev/null 2>&1 &
+  atop_pid=$!
+  trap stop_atop EXIT
+else
+  echo "atop not installed: recording without CPU/RAM usage" >&2
+fi
+
 ros2 bag record \
   -o "$OUTPUT" \
   --topics \
